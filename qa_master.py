@@ -25,7 +25,7 @@ checks=[
  ('no tautological id=id policy', 'using (id = id)' not in sql),
  ('no anon write policy', not re.search(r'for (insert|update) to anon',sql,re.I)),
  ('Flutter shell uses InAppWebView', 'InAppWebView(' in main),
- ('Flutter shell bundles local web core', 'assets/webcore/' in pub and 'assets/webcore/index.html' in main),
+ ('Flutter shell bundles local web core', 'assets/webcore/' in pub and "localWebRoot = 'assets'" in main and "localWebEntry = 'webcore/index.html'" in main and 'http://localhost:8080/$localWebEntry' in main),
  ('no package.json', not (root/'package.json').exists()),
  ('no npm build command', 'npm ' not in '\n'.join((root/'.github/workflows/build.yml').read_text().splitlines())),
  ('V25 readability override linked', 'v25-overrides.css' in html),

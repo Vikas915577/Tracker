@@ -1,0 +1,14 @@
+Tracker • Fixed source package • Base commit 5eb0db5
+
+Web: Run python3 -m http.server 8000 --directory assets/webcore
+Open http://localhost:8000/ in your browser. For GitHub Pages, extract and
+commit the contents including .github/workflows/build.yml to main.
+Choose GitHub Actions as the Pages source in repository settings.
+
+Android: Run Winter Arc Build in GitHub Actions. Download the debug APK
+from the build-apk artifact. The ZIP contains source, not a compiled APK.
+The Android app now loads bundled files from localhost:8080.
+Existing hosted data stays under https://vikas915577.github.io/Tracker/
+and will not automatically appear in localhost storage. Back up old data
+before switching. Keep the original installation and browser data intact.
+Cloud sync and rankings require the configured Supabase backend.

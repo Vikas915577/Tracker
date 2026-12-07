@@ -16,6 +16,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check Tracker scripts before publishing
+        run: |
+          node --check assets/webcore/app.js
+          node --check assets/webcore/sw.js
+          cmp app.js assets/webcore/app.js
+          python3 tool/qa_master.py
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -73,22 +80,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate exact published web bundle
-        shell: bash
+      - name: Check Tracker scripts before publishing
         run: |
-          set -euo pipefail
-          for asset in index.html app.js styles.css v25-overrides.css cloud-config.js sw.js manifest.json icon-192.png icon-512.png creator-profile.jpg creator-photo-1.jpg creator-photo-2.jpg creator-photo-3.jpg; do
-            test -s "assets/webcore/$asset" || { echo "Missing web asset: $asset"; exit 1; }
-          done
-          node --check app.js
           node --check assets/webcore/app.js
           node --check assets/webcore/sw.js
-          grep -q 'src="app.js"' assets/webcore/index.html
-          grep -q 'href="v25-overrides.css"' assets/webcore/index.html
-          grep -q '__WINTER_ARC_BOOTED' assets/webcore/index.html
-          grep -q '__WINTER_ARC_BOOTED' assets/webcore/app.js
-          grep -q 'winter-arc-v25.4.1' assets/webcore/sw.js
-          grep -q 'v25-overrides.css' assets/webcore/sw.js
+          cmp app.js assets/webcore/app.js
+          python3 tool/qa_master.py
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

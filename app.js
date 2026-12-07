@@ -1,5 +1,6 @@
 (function(){
 'use strict';
+let cloudSync, v19SyncActiveChallenge;
 
 const VERSION='V25.4';
 const WINTER_ARC_START='2026-10-01';
@@ -2646,7 +2647,7 @@ if(data.profileCreated||data.onboardingDone)save();
       v19ChallengeState={status:'ready',members:await r.json()};render();
     }catch(e){v19ChallengeState={status:'error',members:[]};render();}
   }
-  async function v19SyncActiveChallenge(){const ch=data.v19Challenges[0];if(ch&&data.cloudOptIn)await v19ChallengeBackendUpsert(ch);}
+  v19SyncActiveChallenge=async function(){const ch=data.v19Challenges[0];if(ch&&data.cloudOptIn)await v19ChallengeBackendUpsert(ch);}
 
   function v19ChallengePanel(){
     const activeCh=data.v19Challenges[0],members=v19ChallengeState.members||[];
@@ -2715,8 +2716,6 @@ if(data.profileCreated||data.onboardingDone)save();
   let v19SyncTimer=null;
   toggleHabit=function(h,d){const before=done(h,d);baseToggleHabitV19(h,d);if(!before&&data.cloudOptIn){clearTimeout(v19SyncTimer);v19SyncTimer=setTimeout(()=>{try{cloudSync()}catch(e){}},1200);}};
 
-  const baseCloudSyncV19=cloudSync;
-  cloudSync=async function(){await baseCloudSyncV19();await v19SyncActiveChallenge();};
 
   data.schema=19;save();v19Style();
 })();
@@ -3378,5 +3377,5 @@ function v20More(){
   renderV20();
 
 })();
-
+window.__WINTER_ARC_BOOTED = true;
 })();
