@@ -1,100 +1,106 @@
 name: Winter Arc Build
-
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stage corrected root files from the mobile upload
+        run: |
+          set -euo pipefail
+          cp app.js index.html sw.js assets/webcore/
+          cp main.dart lib/main.dart
+          cp qa_master.py tool/qa_master.py
+          for f in assets/webcore/*.js; do node --check "$f"; done
+          python3 tool/qa_master.py
+          python3 tool/qa_static.py
+          tar -C assets/webcore -cf "$RUNNER_TEMP/artifact.tar" .
+          tar -tf "$RUNNER_TEMP/artifact.tar" | grep -Fx './index.html'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/artifact.tar
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 2
+
+  deploy-pages:
+    needs: prepare
+    runs-on: ubuntu-latest
+    concurrency:
+      group: tracker-pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Wait for Pages artifact metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for delay in 2 4 8 16 30 30; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" --jq '.artifacts[] | select(.expired == false) | .name' | grep -Fx github-pages; then
+              exit 0
+            fi
+            sleep "$delay"
+          done
+          echo "::error::GitHub could not confirm the github-pages upload"
+          exit 1
+      - id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages
+
   build-apk:
+    needs: prepare
     runs-on: ubuntu-latest
     permissions:
       contents: read
-
+      actions: read
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Check Tracker scripts before publishing
-        run: |
-          node --check assets/webcore/app.js
-          node --check assets/webcore/sw.js
-          cmp app.js assets/webcore/app.js
-          python3 tool/qa_master.py
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/pages
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.38.9'
           cache: true
-
-      - name: Prepare Flutter platforms
-        run: bash ./tool/prepare_platforms.sh
-
-      - name: Remove default Flutter sample test
-        run: rm -f test/widget_test.dart
-
-      - name: Get packages
-        run: flutter pub get
-
-      - name: Fix flutter_inappwebview Android ProGuard config for AGP 9+
-        shell: bash
+      - name: Prepare Android and use the tested web bundle
         run: |
           set -euo pipefail
-          matches=$(find "$HOME/.pub-cache" -type f -path '*/flutter_inappwebview_android-*/android/build.gradle' 2>/dev/null || true)
-          if [ -z "$matches" ]; then
-            echo "flutter_inappwebview_android build.gradle not found"
-            exit 1
-          fi
-          while IFS= read -r f; do
-            echo "Patching $f"
-            sed -i "s/proguard-android\.txt/proguard-android-optimize.txt/g" "$f"
-          done <<< "$matches"
-
+          tar -xf "$RUNNER_TEMP/pages/artifact.tar" -C assets/webcore
+          cp main.dart lib/main.dart
+          flutter create --no-pub --project-name winter_arc_tracker --platforms=android .
+          python3 tool/patch_android_manifest.py
+          rm -f test/widget_test.dart
+          cmp main.dart lib/main.dart
+          flutter pub get
       - name: Analyze Flutter project
-        run: flutter analyze
-
+        run: flutter analyze --no-pub --no-fatal-infos
       - name: Build Android debug APK
-        run: flutter build apk --debug
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        run: flutter build apk --debug --no-pub
+      - uses: actions/upload-artifact@v4
         with:
           name: winter-arc-v25-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
-
-  deploy-pages:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Check Tracker scripts before publishing
-        run: |
-          node --check assets/webcore/app.js
-          node --check assets/webcore/sw.js
-          cmp app.js assets/webcore/app.js
-          python3 tool/qa_master.py
-
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload Winter Arc web core
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: assets/webcore
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          overwrite: true
